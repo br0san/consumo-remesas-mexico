@@ -1,0 +1,628 @@
+\documentclass[12pt,letterpaper]{article}
+
+% ------------------------------------------------------------
+% Paquetes
+% ------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noquoting,es-tabla,es-nodecimaldot]{babel} % punto decimal, como en las tablas
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\usepackage{setspace}
+\usepackage{float}
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{xcolor}
+
+\newcommand{\pendiente}[1]{\textcolor{red}{[\textbf{Pendiente:} #1]}}
+
+\onehalfspacing
+% Las figuras y los cuadros los genera Proyecto_Cointegracion_Consumo_Ingreso.Rmd
+% (carpetas figuras/ y tablas/). Hay que hacer el knit del Rmd antes de compilar.
+\graphicspath{{figuras/}}
+
+% ------------------------------------------------------------
+\title{Consumo, ingreso disponible y remesas en México:\\
+una relación de equilibrio de largo plazo}
+\author{Rodríguez Gutiérrez Andrea Monserrat \and Sánchez Solís Bruno \and Vázquez Nicolás José Manuel}
+\date{Series de Tiempo \\ \today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Este trabajo replica para México el análisis de largo plazo entre consumo e ingreso de
+\citet{paccagnini2026} y lo amplía para evaluar el papel de las remesas. Con datos
+trimestrales y las pruebas de cointegración de Johansen, Engle--Granger y Gregory--Hansen, se
+encuentra que el consumo privado no mantiene una relación de equilibrio con el Producto
+Interno Bruto (1993--2026), pero sí con el ingreso disponible de los hogares (2008--2026). Al
+incorporar las remesas a este último sistema se identifica una sola relación de largo plazo.
+Aunque la elasticidad estimada del consumo respecto al ingreso disponible es de 0.75, no se
+rechaza que sea unitaria; las remesas entran con una elasticidad negativa (entre $-0.061$ y
+$-0.085$, según la especificación), y el consumo es la única variable que corrige los
+desequilibrios: cierra alrededor de una cuarta parte del desvío cada trimestre. En el análisis
+dinámico, los choques propios del consumo son transitorios y, a cinco años, el ingreso
+disponible y las remesas explican partes casi iguales de la varianza del error de pronóstico
+del consumo. El signo negativo de las remesas se mantiene al medirlas en dólares reales y al
+controlar por el tipo de cambio, pero su magnitud implícita (entre 1.6 y 2.2 pesos menos de
+consumo por cada peso de remesas) es mayor de lo que el ahorro de esos recursos podría
+explicar, por lo que el coeficiente probablemente recoge también otros factores.
+\end{abstract}
+
+\noindent\textbf{Palabras clave:} consumo privado, ingreso disponible, remesas, cointegración, modelo de corrección de errores, México.\\
+\textbf{JEL:} C32, E21, F24.
+
+% ============================================================
+\section{Introducción}
+% ============================================================
+
+\paragraph{Motivación.}
+Dado que el consumo privado representa un eje importante en la economía mexicana, alrededor de dos terceras partes del PIB de México, es imperante conocer como se relaciona este componente con el ingreso, de esta manera es posible evaluar la transmisión de ciertos choques, así como la eficacia de política y el propio ahorro de los hogares. En ese sentido, las teorías de ciclo de vida y del ingreso permanente propuestas por \citet{friedman1957} y \citet{modigliani1954}, nos indican que aunque el consumo y el ingreso tengan tendencias estocásticas, deben moverse juntos en el largo plazo, en ese sentido,  $\ln C_t$ y $\ln Y_t$ son $I(1)$ y están \emph{cointegradas}. Donde $C_t$ es el consumo y $Y_t$ es el ingreso, ambos para el periodo $t$. 
+
+Asimismo, consideramos que México tiene una gran fuente de ingresos, la cual, no proviene de la producción, las remesas, en ese sentido, estas mismas, equivalen aproximadamente entre un 1\% y 6.5\% del consumo privado dentro de la muestra. Es importante considerarlas dado que las remesas forman parte del ingreso disponible de los hogares, aunque algo que es importante mencionar es que estas mismas son de carácter volátil y dependen de condiciones externas, como lo es el mercado laboral de Estados Unidos así como el tipo de cambio. En ese sentido, los hogares las podrían no percibir como un ingreso no tan permanente, a diferencia del salario, nos indicaría que no existe una relación a largo plazo entre estas y el propio consumo. 
+
+
+
+\paragraph{Pregunta y aporte.}
+\citet{paccagnini2026} encuentra para Estados Unidos (1960--2026) una relación de largo plazo entre el consumo y el ingreso personal disponible. Este trabajo aborda (i) si la misma relación existe en México, (ii) si depende de la medida de ingreso (PIB o ingreso disponible) y (iii) si las remesas tienen un efecto de largo plazo sobre el consumo distinto al del resto del ingreso.
+
+\paragraph{Literatura.}
+\begin{itemize}
+  \item \textbf{Teoría.} \citet{friedman1957} y \citet{modigliani1954} (ingreso permanente y
+  ciclo de vida); \citet{hall1978} (el consumo como martingala); \citet{campbell1987}
+  (el ahorro anticipa caídas del ingreso, por lo que $C$ e $Y$ cointegran).
+  \item \textbf{Evidencia empírica clásica.} \citet{dhsy1978} (modelo de corrección de errores
+  del consumo en el Reino Unido); \citet{campbell1989} (consumidores ``regla de dedo'');
+  \citet{kpsw1991} (las ``grandes razones'' son estacionarias en EE.\,UU.).
+  \item \textbf{Remesas y gasto de los hogares.} \citet{yang2008} y \citet{adams2010}
+  encuentran que los hogares destinan una parte importante de las remesas a inversión
+  (educación, vivienda, negocios) y no solo a consumo. \citet{mora2016} y \citet{aguayo2021} documentan que las transferencias del exterior reconfiguran el gasto familiar hacia bienes durables, seguros e inversión en capital físico.
+  \item \textbf{M{\'e}xico.} \citet{gonzalez2002} emplea cointegraci{\'o}n con cambios de
+  r{\'e}gimen y halla una elasticidad ingreso unitaria del consumo privado fuera de crisis.
+  Por su parte, \citet{mendoza2021} estima modelos FMOLS (1995--2019) y demuestra que las remesas, junto con el ingreso y el tipo de cambio real, explican el gasto por durabilidad.
+\end{itemize}
+
+\paragraph{Hipótesis de investigación.}
+\begin{enumerate}
+  \item[H1.] El consumo privado y el ingreso de los hogares están cointegrados.
+  \item[H2.] La elasticidad de largo plazo del consumo respecto al ingreso es unitaria.
+  \item[H3.] Las remesas tienen un efecto de largo plazo sobre el consumo adicional al del
+  ingreso disponible.
+  \item[H4.] El ajuste hacia el equilibrio recae en el consumo: el ingreso y las remesas son
+  débilmente exógenos.
+\end{enumerate}
+
+% ============================================================
+\section{Marco teórico}
+% ============================================================
+
+\subsection{Teoría del ingreso permanente}
+Bajo la hipótesis del ingreso permanente, el consumo es proporcional al valor presente del
+ingreso esperado:
+\begin{equation}
+  C_t = \frac{r}{1+r}\left[A_t + \sum_{j=0}^{\infty}\frac{E_t Y_{t+j}}{(1+r)^j}\right].
+\end{equation}
+\citet{campbell1987} muestra que, si el ingreso es $I(1)$, el ahorro $S_t = Y_t - C_t$ es
+igual al valor presente de las caídas esperadas del ingreso,
+\begin{equation}
+  S_t = -\sum_{j=1}^{\infty}\frac{E_t \Delta Y_{t+j}}{(1+r)^j},
+\end{equation}
+que es estacionario porque $\Delta Y_t$ lo es. Por lo tanto $C_t$ e $Y_t$ están cointegradas
+con vector $(1,-1)$: la propensión media a consumir fluctúa alrededor de una constante.
+
+\subsection{Remesas como componente del ingreso}
+Sea $YD_t = YO_t + Rem_t$, donde $YO_t$ es el ingreso disponible distinto de las remesas. Si
+la propensión a consumir de cada componente es distinta, la relación de largo plazo es
+\begin{equation}
+  \ln C_t = \mu + \beta_{YD}\ln YD_t + \beta_{Rem}\ln Rem_t + u_t,
+  \label{eq:largo}
+\end{equation}
+donde $\beta_{Rem}$ mide el efecto de cambiar la composición del ingreso hacia las remesas
+manteniendo constante el ingreso total. Si las remesas se perciben como transitorias o se
+destinan a inversión, $\beta_{Rem} < 0$; si se consumen igual que el resto del ingreso,
+$\beta_{Rem} = 0$.
+
+\subsection{Cointegración y modelo de corrección de errores}
+Las variables $I(1)$ en $\mathbf{y}_t$ están cointegradas si existe $\bm\beta$ tal que
+$\bm\beta'\mathbf{y}_t$ es $I(0)$ \citep{engle1987}. Por el teorema de representación de
+Granger, existe entonces un modelo de corrección de errores:
+\begin{equation}
+  \Delta\mathbf{y}_t = \bm\alpha\bm\beta'\mathbf{y}_{t-1}
+  + \sum_{i=1}^{K-1}\Gamma_i\Delta\mathbf{y}_{t-i} + \mathbf{c} + \bm\varepsilon_t,
+  \qquad \mathbf{y}_t = (\ln C_t,\ \ln YD_t,\ \ln Rem_t)'.
+  \label{eq:vecm}
+\end{equation}
+$\bm\beta$ contiene la relación de largo plazo y $\bm\alpha$ la velocidad con la que cada
+variable corrige las desviaciones. El modelo de \citet{dhsy1978} es la ecuación del consumo
+de este sistema.
+
+\subsection{¿Qué medida de ingreso?}
+La teoría del ingreso permanente se refiere al ingreso que reciben los hogares, por lo que la
+medida adecuada es su ingreso disponible. Aun así, el análisis parte del PIB, porque es la
+medida de ingreso más usada y su serie es más larga (1993--2026, frente a 2008--2026 del
+ingreso disponible). Las dos medidas difieren en aspectos relevantes: el PIB no incluye las
+remesas ni las demás transferencias del exterior, e incluye ingresos que no llegan a los
+hogares, como las utilidades retenidas por las empresas y los impuestos. Si la razón
+consumo/PIB tiene una tendencia, la cointegración con el PIB puede fallar aunque se cumpla con
+el ingreso disponible.
+
+% ============================================================
+\section{Datos}
+% ============================================================
+Se usan series trimestrales en millones de pesos de 2018 (tabla~\ref{tab:fuentes}). El
+ingreso disponible bruto (B.6b) de Hogares e ISFLSH proviene de las Cuentas por Sectores
+Institucionales Trimestrales del INEGI, que inician en 2008T1; se suman ambos sectores para
+tener la misma cobertura que el consumo privado. Las remesas mensuales en dólares se
+convierten a pesos con el tipo de cambio de cada mes y se suman por trimestre. El ingreso
+disponible y las remesas se deflactan con el deflactor implícito del consumo privado y se
+desestacionalizan con X-13ARIMA-SEATS. Todas las variables se expresan en logaritmos. La
+obtención y preparación de los datos, así como todas las estimaciones, se encuentran en el
+R Markdown que acompaña a este documento.
+
+\begin{table}[H]
+\centering
+\caption{Series utilizadas}
+\label{tab:fuentes}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llll}
+\toprule
+Variable & Descripción & Fuente & Periodo \\
+\midrule
+$C_t$ & Consumo privado, a.e. & INEGI vía FMI--IFS (FRED \texttt{NCPRSAXDCMXQ}) & 1993T1--2026T1 \\
+$PIB_t$ & Producto interno bruto, a.e. & INEGI vía FMI--IFS (FRED \texttt{NGDPRSAXDCMXQ}) & 1993T1--2026T1 \\
+$YD_t$ & Ingreso disponible bruto, Hogares + ISFLSH & INEGI, CSI trimestrales & 2008T1--2026T1 \\
+$Rem_t$ & Remesas familiares & Banxico, SIE (\texttt{SE27803}) & 1995T1--2026T1 \\
+$P_t$ & Deflactor implícito del consumo privado & INEGI vía FMI--IFS (FRED \texttt{NCPSAXDCMXQ}) & 1993T1--2026T1 \\
+$e_t$ & Tipo de cambio, pesos por dólar & FRED \texttt{EXMXUS} & mensual \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ============================================================
+\section{Análisis descriptivo}
+% ============================================================
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{niveles.pdf}
+\caption{Consumo, PIB, ingreso disponible y remesas (logaritmos)}
+\label{fig:niveles}
+\end{figure}
+En logaritmos, las cuatro series muestran una tendencia creciente a lo largo de la muestra
+(figura~\ref{fig:niveles}). El consumo privado, el PIB y el ingreso disponible exhiben una
+trayectoria ascendente sostenida, interrumpida por dos contracciones abruptas: la crisis
+financiera global de 2008--2009 y, con mayor profundidad, el choque de la pandemia de
+COVID-19 en el segundo trimestre de 2020, tras el cual retoman su crecimiento. Por su parte,
+las remesas presentan una expansión continua desde mediados de los noventa hasta 2007, un
+estancamiento posterior a 2008--2009 y un repunte acelerado entre 2015 y 2022, para
+estabilizarse en niveles históricamente altos hacia el cierre de la muestra.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{razones.pdf}
+\caption{Razones consumo/ingreso y remesas/consumo}
+\label{fig:razones}
+\end{figure}
+
+La razón consumo/PIB pasa de alrededor de 0.63 en 1993 a 0.72 en 2025
+(figura~\ref{fig:razones}): sube con fuerza entre 1995 y 2000, se mantiene cerca de 0.68
+hasta 2019 y vuelve a subir después de la pandemia, por lo que no fluctúa alrededor de una
+media constante. En cambio, la razón consumo/ingreso disponible se mueve entre 0.83 y 1.00
+(promedio de 0.92), sin una tendencia tan marcada, aunque cae entre 2008 y 2010 y alcanza su
+mínimo en 2020. Las remesas son la serie más volátil (tabla~\ref{tab:descriptivos}). Su peso
+en el consumo pasó de alrededor de 1.4\% a finales de los noventa a cerca de 6\% en
+2020--2022, y bajó a menos de 5\% en 2025.
+
+\begin{table}[H]
+\centering
+\caption{Estadísticos descriptivos}
+\label{tab:descriptivos}
+\small
+\input{tablas/descriptivos.tex}
+\end{table}
+
+% ============================================================
+\section{Contraste de las hipótesis}
+% ============================================================
+
+\subsection{Estrategia empírica}
+El análisis compara cinco modelos que combinan el consumo con distintas medidas de ingreso:
+(A) consumo y PIB; (B) consumo y remesas; (C) consumo, PIB y remesas; (D) consumo e ingreso
+disponible, y (E) consumo, ingreso disponible y remesas. El modelo E es la especificación
+principal, y a todos se les aplica el mismo procedimiento.
+
+En primer lugar, se verifica que cada serie sea integrada de orden uno, es decir, que no sea
+estacionaria en niveles pero sí en primeras diferencias, condición necesaria para que tenga
+sentido hablar de cointegración. Para ello se utiliza la prueba de Dickey--Fuller aumentada
+(ADF), cuya hipótesis nula es la existencia de una raíz unitaria, con
+$p = \operatorname{int}\{4(T/100)^{1/4}\}$ rezagos: cuatro en las series que inician en los
+noventa y tres en el ingreso disponible. Como confirmación se emplea la prueba KPSS
+\citep{kpss1992}, que plantea la hipótesis contraria: que la serie es estacionaria.
+
+En segundo lugar, el número de rezagos de cada modelo se determina con los criterios de
+información de Akaike, Schwarz y Hannan--Quinn, que coinciden en seleccionar dos rezagos en
+los cinco modelos. En todos se incluyen variables indicadoras para el segundo y el tercer
+trimestre de 2020, con el fin de que la caída atípica asociada a la pandemia no distorsione
+las estimaciones.
+
+En tercer lugar, la existencia de relaciones de equilibrio de largo plazo se evalúa con la
+prueba de Johansen \citep{johansen1991,johansen1990}, que determina cuántas relaciones de
+cointegración hay entre las variables. Se reportan tres especificaciones de los términos
+deterministas: una constante sin restringir, que permite tendencias lineales en los niveles
+pero no en la relación de largo plazo (\texttt{none} en las tablas); una constante
+restringida a la relación de largo plazo, sin tendencia en los niveles (\texttt{const}), y
+una tendencia lineal restringida a la relación de largo plazo (\texttt{trend}). Esta última es
+la especificación principal, porque es la que usa \citet{paccagnini2026} y las series tienen
+una tendencia clara; las otras dos se reportan como robustez. Como la muestra con ingreso
+disponible es corta (73 trimestres) y la prueba de Johansen tiende a rechazar de más en
+muestras pequeñas, el estadístico de traza se corrige además con el factor $(T-pK)/T$ de
+\citet{reinsel1992}, donde $p$ es el número de variables y $K$ el de rezagos.
+
+Los resultados se contrastan con la prueba de Engle--Granger, que estima la relación de largo
+plazo por mínimos cuadrados ordinarios y evalúa si sus residuales son estacionarios,
+utilizando los valores críticos de \citet{mackinnon1991}. Dado que la relación entre consumo
+e ingreso pudo haberse modificado a lo largo de la muestra, por ejemplo a raíz de una crisis,
+se aplica también la prueba de \citet{gregory1996}, que admite un cambio estructural en una
+fecha desconocida, buscada entre el 15\% y el 85\% de la muestra. Se consideran un cambio de
+nivel (C) y un cambio de nivel y pendiente (C/S).
+
+Por último, cuando existe evidencia de cointegración se estima el modelo de corrección de
+errores~\eqref{eq:vecm}. Este modelo permite contrastar si la elasticidad de largo plazo del
+consumo respecto al ingreso es igual a uno (H2), si las remesas forman parte de la relación
+de equilibrio (H3) y cuál de las variables se ajusta cuando el sistema se aleja del
+equilibrio (H4). La validez del modelo se evalúa mediante pruebas de autocorrelación,
+heterocedasticidad y normalidad de los residuales.
+
+\subsection{Orden de integración}
+En niveles no se rechaza la hipótesis nula de raíz unitaria para ninguna serie ni
+especificación; en primeras diferencias se rechaza al 5\% (tabla~\ref{tab:adf} del
+apéndice). La prueba KPSS confirma el resultado: se rechaza la estacionariedad en niveles y
+no se rechaza en diferencias (tabla~\ref{tab:kpss}). Las cuatro series son $I(1)$.
+
+\subsection{Cointegración}
+
+\begin{table}[H]
+\centering
+\caption{Resumen de las pruebas de cointegración}
+\label{tab:resumen}
+\resizebox{\textwidth}{!}{\input{tablas/resumen_cointegracion.tex}}
+
+\smallskip
+\begin{minipage}{\textwidth}\footnotesize
+Nota: $r$ es el rango de cointegración según la prueba de traza al 5\% con cada
+especificación de los términos deterministas: \texttt{none}, constante sin restringir;
+\texttt{const}, constante restringida; \texttt{trend}, tendencia restringida a la relación de
+largo plazo. EG: estadístico de Engle--Granger y valor crítico de MacKinnon. GH: estadístico
+de Gregory--Hansen con cambio de nivel y pendiente (C/S); la tabla~\ref{tab:gh} del apéndice
+reporta también el cambio de nivel (C) y las fechas de quiebre.
+\end{minipage}
+\end{table}
+
+\paragraph{Consumo y PIB (A).} Con ninguna especificación se rechaza $r = 0$; Engle--Granger y
+Gregory--Hansen tampoco rechazan. No hay evidencia de cointegración.
+
+\paragraph{Remesas sin el ingreso disponible (B y C).} En el sistema B (consumo y remesas), la
+prueba de traza rechaza $r \leq 1$ con dos de las tres especificaciones; con dos variables eso
+equivale a un rango completo, es decir, a que ambas series serían estacionarias, en
+contradicción con las pruebas de raíz unitaria. En el sistema C (consumo, PIB y remesas), la
+traza indica dos vectores de cointegración con esas mismas especificaciones, lo que implicaría
+una sola tendencia estocástica común a las tres series. Ninguno de los dos resultados es
+creíble: Engle--Granger y Gregory--Hansen no rechazan la hipótesis nula de no cointegración en
+ninguno de los dos sistemas. No hay evidencia de una relación de largo plazo entre el consumo
+y las remesas por sí solas, ni al agregar el PIB.
+
+\paragraph{Consumo e ingreso disponible (D).} Con la constante o la tendencia restringidas se
+rechaza $r = 0$ y no se rechaza $r \leq 1$; Engle--Granger también rechaza la hipótesis nula
+de no cointegración. Con la constante sin restringir, el estadístico de traza (17.5) queda
+justo debajo del valor crítico al 5\% (17.95). Gregory--Hansen también rechaza la hipótesis
+nula de no cointegración cuando se permite un cambio de nivel y pendiente, con el quiebre
+estimado en 2019T1 (tabla~\ref{tab:gh}). Hay evidencia de cointegración (H1).
+
+\paragraph{Consumo, ingreso disponible y remesas (E).} Con las tres especificaciones la
+prueba de traza indica un solo vector de cointegración (tabla~\ref{tab:johansen_E}), y
+Engle--Granger rechaza la hipótesis nula de no cointegración. Gregory--Hansen la rechaza al
+permitir un cambio de nivel, con el quiebre estimado en 2021T4, aunque no al permitir también
+un cambio en las pendientes.
+
+\begin{table}[H]
+\centering
+\caption{Prueba de Johansen: consumo, ingreso disponible y remesas (E)}
+\label{tab:johansen_E}
+\small
+\input{tablas/johansen_E.tex}
+\end{table}
+
+Con la tendencia restringida, sin embargo, la prueba de máximo valor propio rechaza
+$r \leq 1$ (20.31 frente a un valor crítico de 18.96), lo que sugeriría un segundo vector, y
+la traza para $r \leq 1$ (24.78) queda cerca de su valor crítico al 5\% (25.32). La
+tabla~\ref{tab:ra} aplica la corrección por muestra pequeña de \citet{reinsel1992}: con el
+factor $(73-3\cdot 2)/73 = 0.92$, el estadístico de traza para $r \leq 1$ baja a 22.74, por
+debajo incluso del valor crítico al 10\% (22.76), mientras que $r = 0$ se sigue rechazando en
+las tres especificaciones. Por lo tanto, se trabaja con un solo vector de cointegración.
+
+\begin{table}[H]
+\centering
+\caption{Prueba de traza con la corrección de Reinsel y Ahn: especificación E}
+\label{tab:ra}
+\small
+\input{tablas/reinsel_ahn_E.tex}
+
+\smallskip
+\begin{minipage}{0.85\textwidth}\footnotesize
+Nota: Corregido $=$ Estadístico $\times (T-pK)/T$, con $T = 73$, $p = 3$ y $K = 2$. La
+decisión usa el estadístico corregido y el valor crítico al 5\%.
+\end{minipage}
+\end{table}
+
+\subsection{Modelo de corrección de errores (E)}
+El vector de cointegración estimado con la tendencia restringida, normalizado en el consumo,
+es
+\begin{equation}
+  \ln C_t = 0.750\,\ln YD_t - 0.085\,\ln Rem_t + 0.002\,t + \hat u_t .
+\end{equation}
+
+\paragraph{¿Por qué con tendencia?} Esta especificación replica la de \citet{paccagnini2026}
+y, con la corrección por muestra pequeña, indica un solo vector. Su costo es que la tendencia
+absorbe parte del crecimiento común: la elasticidad respecto al ingreso disponible baja a
+0.75, y el término de tendencia (0.2\% por trimestre) indica que el consumo crece algo más
+rápido de lo que predice el ingreso. Con la constante restringida, que indica un solo vector
+tanto con la traza como con el máximo valor propio (tabla~\ref{tab:johansen_E}), la
+elasticidad respecto al ingreso disponible es de 1.07 y la de las remesas de $-0.064$
+(tabla~\ref{tab:robustez}), más cerca de la proporcionalidad que predice la teoría de la
+sección 2.1. Las conclusiones sobre H2 y H3 no cambian entre ambas especificaciones.
+
+\begin{table}[H]
+\centering
+\caption{Pruebas de razón de verosimilitud sobre $\bm\beta$}
+\label{tab:beta}
+\small
+\input{tablas/restricciones_beta.tex}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{H2.} No se rechaza que la elasticidad respecto al ingreso disponible sea
+  unitaria ($p = 0.29$), aunque la estimación puntual es de 0.75: con 73 trimestres, la
+  prueba tiene poca potencia para distinguir entre ambos valores.
+  \item \textbf{H3.} Se rechaza que las remesas queden fuera de la relación de largo plazo
+  ($p = 0.009$). Su coeficiente es negativo: para un mismo ingreso disponible, una mayor
+  proporción de remesas se asocia con menos consumo. Por lo mismo, se rechaza que la razón
+  $C/YD$ sea estacionaria por sí sola.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Coeficientes de ajuste y exogeneidad débil}
+\label{tab:alpha}
+\small
+\input{tablas/exogeneidad_debil.tex}
+
+\smallskip
+\begin{minipage}{0.75\textwidth}\footnotesize
+Nota: cada fila contrasta $H_0: \alpha_i = 0$. La última fila contrasta de manera conjunta
+$\alpha_{YD} = \alpha_{Rem} = 0$.
+\end{minipage}
+\end{table}
+
+\textbf{H4.} Solo el consumo corrige las desviaciones del equilibrio: $\hat\alpha_C = -0.26$
+(se rechaza $\alpha_C = 0$), por lo que alrededor de una cuarta parte de la desviación se
+cierra cada trimestre. No se rechaza la exogeneidad débil del ingreso disponible ni de las
+remesas, ni por separado ni de manera conjunta ($p = 0.73$).
+
+\paragraph{Diagnóstico.} No se rechaza la ausencia de autocorrelación (Portmanteau con 12
+rezagos, $p = 0.45$) ni de heterocedasticidad condicional (ARCH multivariado, $p = 0.63$).
+Se rechaza la normalidad de los residuales ($p < 0.001$), lo que puede deberse a
+observaciones atípicas que no recogen las variables indicadoras de 2020T2 y 2020T3. Las
+pruebas de Johansen son relativamente robustas a la falta de normalidad, pero conviene tomar
+con cautela las bandas de las respuestas a impulso.
+
+\subsection{Respuestas a impulso}
+Las respuestas se obtienen del VECM con una descomposición de Cholesky en el orden remesas
+$\rightarrow$ ingreso disponible $\rightarrow$ consumo: las remesas dependen sobre todo del
+mercado laboral de Estados Unidos y el consumo es la variable que se ajusta. Cada choque es de
+una desviación estándar: 6.9\% en las remesas, 1.7\% en el ingreso disponible y 0.7\% en el
+consumo. Las bandas son intervalos de confianza al 90\% obtenidos por \emph{bootstrap} con
+500 repeticiones. A diferencia de un VAR estacionario, en un VECM las respuestas no regresan
+a cero: los choques a las variables con tendencia estocástica tienen efectos permanentes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{irf_vecm.pdf}
+\caption{Respuestas a impulso del VECM (porcentaje)}
+\label{fig:irf}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Respuesta del consumo a cada choque (porcentaje)}
+\label{tab:irf}
+\small
+\input{tablas/irf_consumo.tex}
+\end{table}
+
+\paragraph{Choque al ingreso disponible.} El consumo responde de forma gradual: en el impacto
+el efecto es pequeño y no significativo (0.16\%), al cuarto trimestre llega a 1.04\% y en el
+largo plazo se estabiliza en 1.33\%, con una banda que excluye el cero (0.61\%--1.72\%). Como
+el propio ingreso aumenta de forma permanente 1.87\%, la respuesta de largo plazo del consumo
+equivale a una elasticidad de alrededor de 0.7, congruente con el vector de cointegración.
+El ajuste toma alrededor de un año, en línea con $\hat\alpha_C = -0.26$.
+
+\paragraph{Choque a las remesas.} Un aumento de las remesas se asocia con una caída
+significativa y permanente del consumo: $-0.49\%$ en el impacto y $-1.22\%$ en el largo plazo
+(banda de $-1.75\%$ a $-0.47\%$). El ingreso disponible también cae ($-0.98\%$). Esta respuesta
+no debe leerse como un efecto causal de las remesas. Las remesas medidas en pesos aumentan
+cuando el peso se deprecia (la correlación entre sus variaciones y las del tipo de cambio es
+de 0.70), y las depreciaciones coinciden con caídas del consumo (correlación de $-0.51$) y con
+episodios de crisis como 2008--2009 y 2020, en los que las remesas funcionan como un seguro
+de los hogares. El choque identificado mezcla, por lo tanto, choques a las remesas y al tipo
+de cambio. La sección~\ref{sec:robustez} muestra que el signo negativo de la elasticidad de
+largo plazo de las remesas se mantiene al medirlas en dólares y al controlar por el tipo de
+cambio; las respuestas a impulso, en cambio, no se reestimaron con esas especificaciones.
+
+\paragraph{Choque al consumo.} El efecto es transitorio: alcanza 0.72\% en el primer
+trimestre, se reduce a 0.27\% al octavo y deja de ser significativo. Un aumento del consumo que
+no está respaldado por el ingreso se corrige, como predice la teoría y como indica la
+exogeneidad débil del ingreso y de las remesas.
+
+\begin{table}[H]
+\centering
+\caption{Descomposición de la varianza del error de pronóstico del consumo (\%)}
+\label{tab:fevd}
+\small
+\input{tablas/fevd_consumo.tex}
+\end{table}
+
+\paragraph{Descomposición de la varianza.} En el primer trimestre, dos terceras partes de la
+varianza del error de pronóstico del consumo se deben a sus propios choques. A 20 trimestres,
+su contribución cae a 5\% y la varianza se reparte entre el ingreso disponible (49\%) y las
+remesas (46\%): en el largo plazo, el consumo está determinado por las variables con las que
+está cointegrado.
+
+\subsection{Robustez: remesas y tipo de cambio}
+\label{sec:robustez}
+Para separar el efecto de las remesas del efecto del tipo de cambio, la especificación E se
+reestima (i) con las remesas en dólares de 2018, deflactadas con el CPI de Estados Unidos, y
+(ii) agregando el tipo de cambio como cuarta variable (tabla~\ref{tab:robustez}).
+
+\begin{table}[H]
+\centering
+\caption{Robustez del vector de cointegración}
+\label{tab:robustez}
+\resizebox{\textwidth}{!}{\input{tablas/robustez.tex}}
+
+\smallskip
+\begin{minipage}{\textwidth}\footnotesize
+Nota: $r$ es el rango según la prueba de traza al 5\%. Las elasticidades corresponden a
+$\ln C_t = \beta_{YD}\ln YD_t + \beta_{Rem}\ln Rem_t + \dots$ Solo son comparables las filas
+con $r = 1$. La penúltima columna es el valor $p$ de la prueba de razón de verosimilitud de
+$\beta_{Rem} = 0$. La última es el cambio en el consumo, en pesos, por cada peso adicional
+de remesas con el ingreso disponible constante: $\beta_{Rem}$ dividida entre la
+participación media de las remesas en el consumo (3.9\%).
+\end{minipage}
+\end{table}
+
+En todas las especificaciones con un solo vector de cointegración, la elasticidad del consumo
+respecto a las remesas es negativa, de entre $-0.061$ y $-0.085$, y significativa al 5\%,
+tanto con las remesas en pesos como en dólares y al controlar por el tipo de cambio. Sin
+tendencia en la relación de largo plazo, la elasticidad respecto al ingreso disponible es
+cercana a uno (1.04--1.10). La especificación con tendencia es la menos estable: con las
+remesas en dólares o con el tipo de cambio, la prueba de traza indica dos vectores y los
+coeficientes dejan de tener una interpretación económica clara. Lo mismo ocurre con el tipo de
+cambio y la constante restringida, aunque en ese caso el primer vector conserva elasticidades
+similares.
+
+\paragraph{Magnitud.} Una elasticidad se traduce en pesos al multiplicarla por $C/Rem$. Con
+una participación media de las remesas en el consumo de 3.9\% entre 2008 y 2026, las
+elasticidades de la tabla~\ref{tab:robustez} implican que, con el ingreso disponible
+constante, cada peso adicional de remesas se asocia con entre 1.6 y 2.2 pesos menos de
+consumo. Ese efecto es mayor de lo que el ahorro de las remesas puede explicar: si los hogares
+consumen alrededor de 0.92 pesos de cada peso del resto de su ingreso, reemplazar un peso de
+ese ingreso por un peso de remesas que se ahorrara por completo reduciría el consumo, a lo
+sumo, en 0.92 pesos. Por lo tanto, el coeficiente de las remesas probablemente recoge otros
+factores además de su destino: la caída de la razón consumo/ingreso disponible entre 2008 y
+2020 coincide con el aumento de la participación de las remesas (figura~\ref{fig:razones}), y
+variables omitidas como la riqueza, el crédito o las tasas de interés podrían moverse con
+ambas.
+
+% ============================================================
+\section{Conclusiones}
+% ============================================================
+Los resultados de este trabajo muestran que el consumo privado en México mantiene una
+relación de equilibrio de largo plazo con el ingreso disponible de los hogares, pero no con
+el PIB. Esto confirma la importancia de utilizar una medida de ingreso acorde con la teoría:
+mientras la razón consumo/ingreso disponible se mantiene relativamente estable, la razón
+consumo/PIB sube de forma persistente, con un salto a finales de los noventa y otro después
+de la pandemia, lo que impide una relación estable entre ambas variables. En línea con
+\citet{paccagnini2026} para Estados Unidos y con \citet{gonzalez2002} para México, quien
+documenta una elasticidad ingreso unitaria en periodos fuera de crisis, no se rechaza que la
+elasticidad de largo plazo del consumo respecto al ingreso disponible sea unitaria, y el
+consumo es la única variable que corrige los desvíos del equilibrio.
+
+Asimismo, aunque las remesas no explican por sí solas la trayectoria de largo plazo del
+consumo, al incorporarse al sistema junto con el ingreso disponible entran con una elasticidad
+negativa y significativa (entre $-0.061$ y $-0.085$). Para un mismo ingreso disponible, una
+mayor participación de las remesas se asocia con menos consumo corriente. El signo es
+congruente con la idea de que los hogares perciben las remesas como un ingreso menos
+permanente o destinan una parte al ahorro y la inversión \citep{yang2008,adams2010}, y
+complementa a \citet{mendoza2021} al indicar que las remesas no se consumen en la misma
+proporción que el resto del ingreso. Sin embargo, la magnitud implícita del efecto (de 1.6 a
+2.2 pesos de consumo por cada peso de remesas) excede lo que ese mecanismo puede explicar, por
+lo que el coeficiente debe leerse como una asociación de largo plazo y no como el efecto del
+destino que los hogares dan a las remesas. Por su parte, la descomposición de la varianza
+indica que, en un horizonte de cinco años, el ingreso disponible y las remesas explican en
+proporciones casi iguales la incertidumbre de pronóstico del consumo, mientras que los
+choques propios del gasto son transitorios.
+
+Finalmente, el alcance de estos resultados está sujeto a varias limitaciones: (i) la muestra
+con ingreso disponible es corta (73 trimestres), por lo que las pruebas de Johansen pueden
+presentar distorsiones de tamaño; con la corrección de \citet{reinsel1992} se mantiene un solo
+vector, pero la elección entre uno y dos vectores con tendencia es sensible; (ii) las pruebas
+de Gregory--Hansen sugieren posibles quiebres, un cambio de nivel y pendiente en 2019T1 en la
+relación entre consumo e ingreso disponible y un cambio de nivel en 2021T4 en el sistema con
+remesas, que no se modelan; (iii) la elasticidad ingreso depende de los términos
+deterministas (0.75 con tendencia y entre 1.04 y 1.10 sin ella), aunque el signo negativo de
+las remesas se mantiene en todas las especificaciones con un solo vector de cointegración;
+(iv) la magnitud implícita del coeficiente de las remesas es mayor de lo que su ahorro puede
+explicar, lo que apunta a variables omitidas o a tendencias comunes; (v) las respuestas a
+impulso de las remesas mezclan choques de remesas y del tipo de cambio, por lo que no tienen
+una interpretación causal directa; (vi) se omiten variables como la riqueza y la tasa de
+interés \citep{campbell1989}, y (vii) las cifras de las CSI se revisan periódicamente.
+
+
+\bibliographystyle{apalike}
+\bibliography{referencias}
+
+% ============================================================
+\appendix
+\section{Cuadros adicionales}
+% ============================================================
+\begin{table}[H]
+\centering
+\caption{Prueba de Dickey--Fuller aumentada}
+\label{tab:adf}
+\small
+\input{tablas/adf.tex}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Prueba KPSS}
+\label{tab:kpss}
+\small
+\input{tablas/kpss.tex}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Prueba de Johansen: consumo e ingreso disponible (D)}
+\label{tab:johansen_D}
+\small
+\input{tablas/johansen_D.tex}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Prueba de Gregory--Hansen: estadístico, fecha de quiebre y decisión}
+\label{tab:gh}
+\small
+\input{tablas/gregory_hansen.tex}
+
+\smallskip
+\begin{minipage}{0.85\textwidth}\footnotesize
+Nota: C, cambio de nivel; CS, cambio de nivel y pendiente. El quiebre se busca entre el 15\%
+y el 85\% de la muestra; ADF* es el mínimo del estadístico sobre las fechas candidatas.
+Valores críticos al 5\% de \citet{gregory1996}.
+\end{minipage}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{residuales_largo_plazo.pdf}
+\caption{Residuales de las regresiones de largo plazo (Engle--Granger), estandarizados}
+\end{figure}
+
+\end{document}

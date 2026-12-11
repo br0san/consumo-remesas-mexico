@@ -1,0 +1,728 @@
+---
+title: "Consumo, ingreso disponible y remesas en México: una relación de equilibrio de largo plazo"
+subtitle: "Series de Tiempo — Proyecto final (Otoño 2026)"
+author: "Rodríguez Gutiérrez Andrea Monserrat, Sánchez Solís Bruno y Vázquez Nicolás José Manuel"
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    theme: flatly
+    code_folding: show
+    df_print: paged
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 10, fig.height = 5, fig.align = "center")
+options(knitr.kable.NA = "")   # celdas vacías en blanco (no "NA") en los cuadros
+```
+
+# Introducción
+
+Se replica para México el ejemplo de cointegración consumo–ingreso del capítulo 2 de
+Paccagnini (*Macroeconometrics*, 2026), siguiendo el procedimiento de la Clase 18
+(Cointegración) del curso, y se extiende para incluir las remesas.
+
+**Hipótesis de investigación.**
+
+* **H1.** El consumo privado real y el ingreso de los hogares están cointegrados.
+* **H2.** La elasticidad de largo plazo del consumo respecto al ingreso es unitaria
+  (la razón consumo/ingreso es estacionaria).
+* **H3.** Las remesas tienen un efecto de largo plazo sobre el consumo adicional al del
+  ingreso disponible.
+* **H4.** El ajuste hacia el equilibrio recae en el consumo (el ingreso y las remesas son
+  débilmente exógenos).
+
+**Especificaciones.** Se aplica el mismo procedimiento a cinco sistemas:
+
+| | Variables | Muestra | Papel |
+|---|---|---|---|
+| A | $\ln C$, $\ln PIB$ | 1993T1–2026T1 | Ingreso medido con el producto |
+| B | $\ln C$, $\ln Rem$ | 1995T1–2026T1 | Remesas como única variable de ingreso |
+| C | $\ln C$, $\ln PIB$, $\ln Rem$ | 1995T1–2026T1 | PIB más remesas |
+| D | $\ln C$, $\ln YD$ | 2008T1–2026T1 | Réplica de Paccagnini (ingreso disponible) |
+| E | $\ln C$, $\ln YD$, $\ln Rem$ | 2008T1–2026T1 | **Especificación principal** (H3) |
+
+# Paquetes y parámetros
+
+```{r paquetes}
+library(urca)      # ur.df, ur.kpss, ca.jo, cajorls, blrtest, alrtest, ca.po
+library(vars)      # VARselect, vec2var, serial.test, irf
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(zoo)
+library(knitr)
+```
+
+```{r parametros}
+archivo_datos <- "datos/base_consumo_ingreso.xlsx"   # generado por preparar_datos.R
+# Las figuras y los cuadros se escriben junto al documento (trabajo_final.tex),
+# que los lee con \includegraphics{figuras/...} y \input{tablas/...}
+dir_figuras   <- "figuras"
+dir_tablas    <- "tablas"
+for (d in c(dir_figuras, dir_tablas)) dir.create(d, FALSE, TRUE)
+
+trimestres_dummy <- c("2020 Q2", "2020 Q3")   # choques atípicos de la pandemia
+ecdet_base <- "trend"   # como Paccagnini (caso 4: tendencia lineal en los datos)
+lag_max    <- 8
+
+# FALSE: se usa la base ya construida (datos/base_consumo_ingreso.xlsx).
+# TRUE:  se vuelve a construir con preparar_datos.R a partir de los archivos originales,
+#        que deben estar en datos/ (ver README); los CSV de FRED se descargan si faltan.
+descargar <- FALSE
+script_datos <- "preparar_datos.R"
+```
+
+# Datos
+
+Todas las series vienen de un solo archivo, `datos/base_consumo_ingreso.xlsx`, que construye
+el script `preparar_datos.R` a partir de las descargas originales. La hoja `notas` del Excel
+describe cada columna.
+
+| Variable | Descripción | Fuente |
+|---|---|---|
+| $C_t$ | Consumo privado, millones de pesos de 2018, a.e. | INEGI vía FMI–IFS (FRED `NCPRSAXDCMXQ`) |
+| $PIB_t$ | PIB, millones de pesos de 2018, a.e. | INEGI vía FMI–IFS (FRED `NGDPRSAXDCMXQ`) |
+| $YD_t$ | Ingreso disponible bruto de Hogares + ISFLSH (B.6b), deflactado con el deflactor del consumo privado y desestacionalizado (X-13) | INEGI, Cuentas por Sectores Institucionales Trimestrales |
+| $Rem_t$ | Remesas familiares, convertidas a pesos con el tipo de cambio mensual, sumadas por trimestre, deflactadas y desestacionalizadas (X-13) | Banxico SIE (`SE27803`); FRED `EXMXUS` |
+
+El ingreso disponible incluye Hogares e ISFLSH para tener la misma cobertura que el consumo
+privado de las cuentas nacionales.
+
+## Obtención y preparación
+
+El script `preparar_datos.R` (i) lee las series de FRED (consumo real y nominal, PIB, tipo
+de cambio y CPI de EE. UU.), que descarga en `datos/` si no encuentra su CSV; el archivo de
+las Cuentas por Sectores Institucionales del INEGI, y la consulta de remesas exportada del
+SIE de Banxico; (ii) convierte las remesas mensuales de dólares a pesos con el tipo de
+cambio de cada mes y las suma por trimestre; (iii) deflacta el ingreso disponible y las
+remesas con el deflactor implícito del consumo privado (y las remesas en dólares con el CPI
+de EE. UU.); (iv) desestacionaliza con X-13ARIMA-SEATS, y (v) guarda el resultado en
+`datos/base_consumo_ingreso.xlsx`. Su código se muestra abajo; se ejecuta solo si
+`descargar <- TRUE`, en un entorno aparte para que no modifique los objetos de este
+documento. Con `FALSE` (opción por omisión) se usa la base ya construida, de modo que el
+análisis se reproduce sin conexión.
+
+```{r preparar-datos, eval = FALSE, code = if (file.exists(script_datos)) readLines(script_datos, encoding = "UTF-8") else "# Falta preparar_datos.R"}
+```
+
+```{r preparar-datos-ejecutar, include = FALSE, eval = descargar && file.exists(script_datos)}
+source(script_datos, local = new.env(), encoding = "UTF-8")
+```
+
+```{r lectura}
+base <- read_excel(archivo_datos, sheet = "datos") %>%
+  mutate(trimestre = as.yearqtr(trimestre, format = "%Y-T%q")) %>%
+  select(trimestre, C = c_real, PIB = pib_real, YD = yd_real, Rem = rem_real,
+         Rem_usd = rem_usd_real, TC = tc)   # las dos últimas, para la robustez
+
+# Serie de tiempo en logaritmos con el tramo común (sin faltantes) de las variables pedidas
+a_ts_log <- function(vars) {
+  d <- base[complete.cases(base[, vars]), c("trimestre", vars)]
+  ts(log(as.matrix(d[, vars])), start = c(floor(as.numeric(d$trimestre[1])),
+                                          cycle(d$trimestre[1])), frequency = 4)
+}
+
+crear_dummies <- function(x) {
+  tq <- format(as.yearqtr(time(x)))
+  m  <- sapply(trimestres_dummy, function(q) as.numeric(tq == q))
+  colnames(m) <- paste0("d", gsub(" ", "", trimestres_dummy))
+  m
+}
+
+especificaciones <- list(
+  A = c("C", "PIB"),
+  B = c("C", "Rem"),
+  C = c("C", "PIB", "Rem"),
+  D = c("C", "YD"),
+  E = c("C", "YD", "Rem"))
+
+LDatos <- lapply(especificaciones, a_ts_log)
+sapply(LDatos, function(x) paste(format(as.yearqtr(time(x)[1])), "a",
+                                 format(as.yearqtr(tail(time(x), 1))), "| T =", nrow(x)))
+```
+
+# Análisis descriptivo
+
+```{r graf-niveles, fig.height = 6}
+g_niveles <- base %>%
+  select(trimestre, C, PIB, YD, Rem) %>%
+  pivot_longer(-trimestre, names_to = "serie", values_to = "valor") %>%
+  filter(!is.na(valor)) %>%
+  mutate(serie = recode(serie, C = "Consumo privado", PIB = "PIB",
+                        YD = "Ingreso disponible", Rem = "Remesas"),
+         fecha = as.numeric(trimestre)) %>%
+  ggplot(aes(fecha, log(valor))) +
+  geom_line(colour = "steelblue4", linewidth = 0.7) +
+  facet_wrap(~ serie, scales = "free_y") +
+  labs(x = NULL, y = "Logaritmo (millones de pesos de 2018)") + theme_minimal()
+g_niveles
+ggsave(file.path(dir_figuras, "niveles.pdf"), g_niveles, width = 9, height = 5.5)
+```
+
+Si $\ln C_t - \ln Y_t$ es estacionaria, las series están cointegradas con vector $(1,-1)$.
+
+```{r graf-razones, fig.height = 3.5}
+razones <- base %>%
+  transmute(fecha = as.numeric(trimestre),
+            `C / PIB` = C / PIB, `C / Ingreso disponible` = C / YD,
+            `Remesas / Consumo` = Rem / C) %>%
+  pivot_longer(-fecha) %>% filter(!is.na(value))
+
+g_razon <- ggplot(razones, aes(fecha, value)) +
+  geom_line(colour = "firebrick", linewidth = 0.8) +
+  facet_wrap(~ name, scales = "free_y") +
+  labs(x = NULL, y = "Razón") + theme_minimal()
+g_razon
+ggsave(file.path(dir_figuras, "razones.pdf"), g_razon, width = 10, height = 3.5)
+```
+
+```{r graf-diferencias, fig.height = 6}
+DL <- diff(a_ts_log(c("C", "YD", "Rem")))
+plot(DL, plot.type = "m", nc = 1, col = c("darkgreen", "darkblue", "darkred"),
+     main = "Diferencias logarítmicas (2008–2026)", xlab = "Tiempo")
+```
+
+```{r descriptivos}
+resumen <- function(x) { x <- na.omit(x)
+  c(Media = mean(x), `Desv. est.` = sd(x), Mín = min(x), Máx = max(x), T = length(x)) }
+crec <- function(v) 100 * diff(log(na.omit(base[[v]])))
+descriptivos <- rbind(
+  `Δ ln C (%)`   = resumen(crec("C")),
+  `Δ ln PIB (%)` = resumen(crec("PIB")),
+  `Δ ln YD (%)`  = resumen(crec("YD")),
+  `Δ ln Rem (%)` = resumen(crec("Rem")),
+  `C / PIB`      = resumen(base$C / base$PIB),
+  `C / YD`       = resumen(base$C / base$YD),
+  `Rem / C (%)`  = resumen(100 * base$Rem / base$C))
+kable(descriptivos, digits = 3)
+```
+
+# Pruebas de raíz unitaria
+
+Como en clase: ADF con tendencia (`trend`), constante (`drift`) y sin términos
+deterministas (`none`), con $p = \text{int}\{4(T/100)^{1/4}\}$ rezagos. Como complemento,
+la KPSS (hipótesis nula: estacionariedad). Cada serie se prueba en su muestra completa.
+
+```{r funciones-ur}
+p_schwert <- function(x) floor(4 * (length(x) / 100)^(1/4))
+
+fila_adf <- function(x, nombre) {
+  do.call(rbind, lapply(c("trend", "drift", "none"), function(tp) {
+    m <- ur.df(x, type = tp, lags = p_schwert(x))
+    data.frame(Serie = nombre, Modelo = tp, p = p_schwert(x),
+               `Estadístico τ` = m@teststat[1], `VC 5%` = m@cval[1, "5pct"],
+               `Decisión H0: raíz unitaria` = ifelse(m@teststat[1] < m@cval[1, "5pct"],
+                                                     "Se rechaza", "No se rechaza"),
+               check.names = FALSE)
+  }))
+}
+
+fila_kpss <- function(x, nombre) {
+  do.call(rbind, lapply(c("tau", "mu"), function(tp) {
+    m <- ur.kpss(x, type = tp, lags = "short")
+    data.frame(Serie = nombre, Modelo = ifelse(tp == "tau", "tendencia", "constante"),
+               Estadístico = m@teststat, `VC 5%` = m@cval[1, "5pct"],
+               `Decisión H0: estacionariedad` = ifelse(m@teststat > m@cval[1, "5pct"],
+                                                       "Se rechaza", "No se rechaza"),
+               check.names = FALSE)
+  }))
+}
+
+series_ur <- list()
+for (v in c("C", "PIB", "YD", "Rem")) {
+  x <- a_ts_log(v)[, 1]
+  series_ur[[paste("ln", v)]] <- x
+  series_ur[[paste("Δ ln", v)]] <- diff(x)
+}
+```
+
+Ejemplo de la salida completa (consumo en niveles, con tendencia):
+
+```{r adf-ejemplo}
+summary(ur.df(series_ur[["ln C"]], type = "trend", lags = p_schwert(series_ur[["ln C"]])))
+```
+
+```{r tabla-adf}
+tabla_adf <- do.call(rbind, Map(fila_adf, series_ur, names(series_ur)))
+rownames(tabla_adf) <- NULL
+kable(tabla_adf, digits = 3)
+```
+
+```{r tabla-kpss}
+tabla_kpss <- do.call(rbind, Map(fila_kpss, series_ur, names(series_ur)))
+rownames(tabla_kpss) <- NULL
+kable(tabla_kpss, digits = 3)
+```
+
+# Pruebas de cointegración
+
+## Funciones
+
+**Johansen.** En `ca.jo()`: `ecdet = "none"` deja una constante sin restringir (tendencia
+lineal en los niveles); `ecdet = "const"` restringe la constante al espacio de cointegración
+(sin tendencia en los niveles); `ecdet = "trend"` agrega una tendencia lineal a la relación de
+largo plazo (caso 4, el que usa Paccagnini). Se reportan las tres. La especificación principal
+(`ecdet_base`) es la de tendencia, para replicar a Paccagnini; la constante restringida se
+reporta como robustez (sección de robustez).
+
+**Engle–Granger.** ADF sin términos deterministas a los residuales de la regresión de largo
+plazo, con valores críticos de MacKinnon (1991): −3.34 (dos variables) y −3.74 (tres
+variables) al 5%.
+
+**Gregory–Hansen (1996).** Permite un cambio de nivel (C) o de nivel y pendientes (C/S) en una
+fecha desconocida.
+
+```{r funciones-coint}
+tabla_johansen <- function(X, K, dum) {
+  out <- list()
+  for (tp in c("trace", "eigen")) for (ec in c("none", "const", "trend")) {
+    j <- ca.jo(X, type = tp, ecdet = ec, K = K, spec = "transitory", dumvar = dum)
+    k <- nrow(j@cval):1                       # urca ordena de r <= k-1 a r = 0
+    out[[paste(tp, ec)]] <- data.frame(
+      Prueba = ifelse(tp == "trace", "Traza", "Máx. valor propio"), ecdet = ec,
+      H0 = trimws(sub("\\|", "", rownames(j@cval)))[k],
+      Estadístico = j@teststat[k], `VC 10%` = j@cval[k, 1], `VC 5%` = j@cval[k, 2],
+      `VC 1%` = j@cval[k, 3], check.names = FALSE)
+  }
+  t <- do.call(rbind, out); rownames(t) <- NULL
+  t$Decisión <- ifelse(t$Estadístico > t$`VC 5%`, "Se rechaza", "No se rechaza")
+  t
+}
+
+# Rango: primera H0 no rechazada en la secuencia r = 0, r <= 1, ...
+rango <- function(tabla, prueba = "Traza", ec = ecdet_base) {
+  d <- tabla$Decisión[tabla$Prueba == prueba & tabla$ecdet == ec]
+  r <- which(d == "No se rechaza")
+  if (length(r) == 0) length(d) else r[1] - 1
+}
+
+vc_eg <- list(`2` = c(`10%` = -3.04, `5%` = -3.34, `1%` = -3.90),
+              `3` = c(`10%` = -3.45, `5%` = -3.74, `1%` = -4.29))
+
+engle_granger <- function(X) {
+  d <- as.data.frame(X)
+  f <- lm(as.formula(paste(colnames(X)[1], "~ .")), data = d)
+  u <- residuals(f)
+  tau <- ur.df(u, type = "none", lags = p_schwert(u))@teststat[1]
+  list(modelo = f, u = ts(u, start = start(X), frequency = 4), tau = tau,
+       vc5 = vc_eg[[as.character(ncol(X))]]["5%"])
+}
+
+# Valores críticos de Gregory y Hansen (1996, cuadro 1) al 5%; m = número de regresores
+vc_gh <- list(`1` = c(C = -4.61, CS = -4.95), `2` = c(C = -4.92, CS = -5.50))
+
+gregory_hansen <- function(X, recorte = 0.15) {
+  y <- X[, 1]; Z <- X[, -1, drop = FALSE]; T <- nrow(X)
+  cand <- floor(recorte * T):ceiling((1 - recorte) * T)
+  res <- lapply(c("C", "CS"), function(mod) {
+    s <- sapply(cand, function(k) {
+      D <- as.numeric(seq_len(T) > k)
+      R <- if (mod == "C") cbind(D, Z) else cbind(D, Z, Z * D)
+      u <- residuals(lm(y ~ R))
+      ur.df(u, type = "none", lags = p_schwert(u))@teststat[1]
+    })
+    i <- which.min(s)
+    data.frame(Modelo = mod, `ADF*` = s[i], Quiebre = format(as.yearqtr(time(X)[cand[i]])),
+               `VC 5%` = vc_gh[[as.character(ncol(Z))]][mod], check.names = FALSE)
+  })
+  out <- do.call(rbind, res); rownames(out) <- NULL
+  out$Decisión <- ifelse(out$`ADF*` < out$`VC 5%`, "Se rechaza", "No se rechaza")
+  out
+}
+
+analizar <- function(nombre) {
+  X   <- LDatos[[nombre]]
+  dum <- crear_dummies(X)
+  sel <- VARselect(X, lag.max = lag_max, type = "const", exogen = dum)
+  K   <- max(2, sel$selection[["SC(n)"]])      # ca.jo requiere K >= 2
+  joh <- tabla_johansen(X, K, dum)
+  list(X = X, dum = dum, sel = sel$selection, K = K, johansen = joh,
+       eg = engle_granger(X), gh = gregory_hansen(X))
+}
+```
+
+```{r estimar-todo}
+res <- lapply(setNames(names(especificaciones), names(especificaciones)), analizar)
+```
+
+## Especificación A: consumo y PIB
+
+```{r esp-A}
+r <- res$A
+r$sel; r$K
+kable(r$johansen, digits = 2)
+summary(r$eg$modelo)
+cat("Engle–Granger: τ =", round(r$eg$tau, 3), "| VC 5% =", r$eg$vc5, "\n")
+kable(r$gh, digits = 3)
+```
+
+## Especificación B: consumo y remesas
+
+```{r esp-B}
+r <- res$B
+r$sel; r$K
+kable(r$johansen, digits = 2)
+summary(r$eg$modelo)
+cat("Engle–Granger: τ =", round(r$eg$tau, 3), "| VC 5% =", r$eg$vc5, "\n")
+kable(r$gh, digits = 3)
+```
+
+**Ojo con la lectura.** Si la traza rechaza también $r \le 1$, el resultado implica un rango
+completo ($r = 2$): ambas series serían estacionarias, lo que contradice las pruebas de raíz
+unitaria. Eso, y que Engle–Granger no rechace, indica que no hay una relación de largo plazo
+creíble entre el consumo y las remesas por sí solas.
+
+## Especificación C: consumo, PIB y remesas
+
+```{r esp-C}
+r <- res$C
+r$sel; r$K
+kable(r$johansen, digits = 2)
+summary(r$eg$modelo)
+cat("Engle–Granger: τ =", round(r$eg$tau, 3), "| VC 5% =", r$eg$vc5, "\n")
+kable(r$gh, digits = 3)
+```
+
+## Especificación D: consumo e ingreso disponible
+
+```{r esp-D}
+r <- res$D
+r$sel; r$K
+kable(r$johansen, digits = 2)
+summary(r$eg$modelo)
+cat("Engle–Granger: τ =", round(r$eg$tau, 3), "| VC 5% =", r$eg$vc5, "\n")
+kable(r$gh, digits = 3)
+```
+
+## Especificación E: consumo, ingreso disponible y remesas
+
+```{r esp-E}
+r <- res$E
+r$sel; r$K
+kable(r$johansen, digits = 2)
+summary(r$eg$modelo)
+cat("Engle–Granger: τ =", round(r$eg$tau, 3), "| VC 5% =", r$eg$vc5, "\n")
+kable(r$gh, digits = 3)
+```
+
+## Resumen
+
+```{r resumen}
+resumen_coint <- do.call(rbind, lapply(names(res), function(n) {
+  r <- res[[n]]
+  data.frame(Esp. = n, Variables = paste(especificaciones[[n]], collapse = ", "),
+             Muestra = paste(format(as.yearqtr(time(r$X)[1])), "–",
+                             format(as.yearqtr(tail(time(r$X), 1)))),
+             T = nrow(r$X), K = r$K,
+             `r traza (none)`  = rango(r$johansen, "Traza", "none"),
+             `r traza (const)` = rango(r$johansen, "Traza", "const"),
+             `r traza (trend)` = rango(r$johansen, "Traza", "trend"),
+             `EG τ` = r$eg$tau, `EG VC 5%` = unname(r$eg$vc5),
+             `GH C/S ADF*` = r$gh$`ADF*`[r$gh$Modelo == "CS"],
+             `GH VC 5%` = r$gh$`VC 5%`[r$gh$Modelo == "CS"],
+             check.names = FALSE)
+}))
+kable(resumen_coint, digits = 2)
+```
+
+Detalle de la prueba de Gregory–Hansen: estadístico mínimo, fecha del quiebre que lo produce
+y decisión al 5%, para cada especificación.
+
+```{r tabla-gh}
+tabla_gh <- do.call(rbind, lapply(names(res), function(n)
+  data.frame(Esp. = n, Variables = paste(especificaciones[[n]], collapse = ", "),
+             res[[n]]$gh, check.names = FALSE)))
+rownames(tabla_gh) <- NULL
+kable(tabla_gh, digits = 3)
+```
+
+```{r graf-residuales, fig.height = 4}
+resid_largo <- bind_rows(lapply(c("A", "D", "E"), function(n) {
+  u <- res[[n]]$eg$u
+  data.frame(fecha = as.numeric(time(u)), u = as.numeric(scale(u)),
+             esp = paste0(n, ": ", paste(especificaciones[[n]], collapse = ", ")))
+}))
+g_resid <- ggplot(resid_largo, aes(fecha, u)) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_line(colour = "darkblue") +
+  facet_wrap(~ esp, ncol = 3, scales = "free_x") +
+  labs(x = NULL, y = "Desviación estandarizada") + theme_minimal()
+g_resid
+ggsave(file.path(dir_figuras, "residuales_largo_plazo.pdf"), g_resid, width = 10, height = 3.5)
+```
+
+# Modelo de corrección de errores (especificación E)
+
+$$\Delta \mathbf{y}_t = \boldsymbol{\alpha}\boldsymbol{\beta}'(\mathbf{y}_{t-1}', t)' +
+\sum_{i=1}^{K-1}\Gamma_i \Delta \mathbf{y}_{t-i} + \mathbf{c} + \mathbf{D}_t + \boldsymbol{\varepsilon}_t,
+\qquad \mathbf{y}_t = (\ln C_t, \ln YD_t, \ln Rem_t)'$$
+
+```{r vecm-rango}
+esp_vecm <- "E"
+rE   <- res[[esp_vecm]]
+r_E  <- rango(rE$johansen, "Traza", ecdet_base)
+cat("Rango de cointegración (traza, ecdet =", ecdet_base, ", 5%):", r_E, "\n")
+hay_vecm <- r_E >= 1
+```
+
+**Corrección por muestra pequeña.** Con $T = 73$, la prueba de Johansen tiende a sobrerrechazar.
+Reinsel y Ahn (1992) proponen multiplicar el estadístico de traza por $(T - pK)/T$, con $p$
+el número de variables y $K$ los rezagos del VAR. Con tendencia, la prueba de máximo valor
+propio rechaza $r \le 1$; la traza corregida permite ver si ese segundo vector es robusto.
+
+```{r reinsel-ahn}
+fac_ra <- (nrow(rE$X) - ncol(rE$X) * rE$K) / nrow(rE$X)
+tabla_ra <- subset(rE$johansen, Prueba == "Traza",
+                   select = c(ecdet, H0, Estadístico, `VC 10%`, `VC 5%`))
+tabla_ra$Corregido <- tabla_ra$Estadístico * fac_ra
+tabla_ra <- tabla_ra[, c("ecdet", "H0", "Estadístico", "Corregido", "VC 10%", "VC 5%")]
+tabla_ra$Decisión <- ifelse(tabla_ra$Corregido > tabla_ra$`VC 5%`, "Se rechaza", "No se rechaza")
+rownames(tabla_ra) <- NULL
+cat("Factor de corrección (T - pK)/T =", round(fac_ra, 3), "\n")
+kable(tabla_ra, digits = 2)
+```
+
+```{r sin-vecm, eval = !hay_vecm, echo = FALSE, results = "asis"}
+cat("> **No se estima el VECM:** la prueba de traza no rechaza $r = 0$.\n")
+```
+
+```{r vecm, eval = hay_vecm}
+CA <- ca.jo(rE$X, type = "trace", ecdet = ecdet_base, K = rE$K,
+            spec = "transitory", dumvar = rE$dum)
+summary(CA)
+vecm <- cajorls(CA, r = 1)
+vecm$beta                     # vector de cointegración normalizado en ln C
+summary(vecm$rlm)             # ecuaciones del VECM: ect1 = α
+```
+
+## Restricciones sobre $\beta$
+
+Las restricciones se escriben como $\beta = H\varphi$. Las filas de $\beta$ son
+`r if (hay_vecm) paste(rownames(CA@V), collapse = ", ")`.
+
+```{r restricciones-beta, eval = hay_vecm}
+filas <- rownames(CA@V)
+e <- function(v) as.numeric(filas == v)          # vector unitario de la fila v
+f <- function(v) grep(paste0("^", v, "\\."), filas, value = TRUE)
+det <- setdiff(filas, c(f("C"), f("YD"), f("Rem")))   # constante o tendencia
+
+# H3: las remesas no entran a la relación de largo plazo (β_Rem = 0)
+H_rem0 <- sapply(c(f("C"), f("YD"), det), e)
+lr_rem0 <- blrtest(CA, H = H_rem0, r = 1)
+
+# H2: elasticidad unitaria respecto al ingreso (β_C = −β_YD)
+H_unit <- cbind(e(f("C")) - e(f("YD")), sapply(c(f("Rem"), det), e))
+lr_unit <- blrtest(CA, H = H_unit, r = 1)
+
+# H2 y H3 juntas: ln C − ln YD es estacionaria (con el término determinista)
+H_ambas <- cbind(e(f("C")) - e(f("YD")), sapply(det, e))
+lr_ambas <- blrtest(CA, H = H_ambas, r = 1)
+
+tabla_beta <- data.frame(
+  `H0` = c("β_Rem = 0", "β_C = −β_YD", "β_Rem = 0 y β_C = −β_YD"),
+  Estadístico = c(lr_rem0@teststat, lr_unit@teststat, lr_ambas@teststat),
+  gl = c(lr_rem0@pval[2], lr_unit@pval[2], lr_ambas@pval[2]),
+  `p-valor` = c(lr_rem0@pval[1], lr_unit@pval[1], lr_ambas@pval[1]),
+  check.names = FALSE)
+tabla_beta$Decisión <- ifelse(tabla_beta$`p-valor` < 0.05, "Se rechaza", "No se rechaza")
+kable(tabla_beta, digits = 3)
+```
+
+## Exogeneidad débil: ¿quién se ajusta al equilibrio?
+
+$H_0: \alpha_i = 0$ para cada variable.
+
+```{r exogeneidad-debil, eval = hay_vecm}
+p <- ncol(rE$X)
+tabla_alpha <- do.call(rbind, lapply(seq_len(p), function(i) {
+  A <- diag(p)[, -i, drop = FALSE]        # α_i = 0
+  t <- alrtest(CA, A = A, r = 1)
+  data.frame(Variable = colnames(rE$X)[i], `α estimado` = vecm$rlm$coefficients["ect1", i],
+             `LR` = t@teststat, `p-valor` = t@pval[1], check.names = FALSE)
+}))
+# H4 completa: el ingreso disponible y las remesas son débilmente exógenos a la vez
+# (solo el consumo se ajusta: α = (α_C, 0, 0)')
+t_conj <- alrtest(CA, A = diag(p)[, 1, drop = FALSE], r = 1)
+tabla_alpha <- rbind(tabla_alpha,
+  data.frame(Variable = "YD y Rem (conjunta)", `α estimado` = NA, LR = t_conj@teststat,
+             `p-valor` = t_conj@pval[1], check.names = FALSE))
+tabla_alpha$Decisión <- ifelse(tabla_alpha$`p-valor` < 0.05, "Se rechaza", "No se rechaza")
+kable(tabla_alpha, digits = 3)
+```
+
+## Diagnóstico de residuales
+
+```{r diagnostico, eval = hay_vecm}
+var_vecm <- vec2var(CA, r = 1)
+serial.test(var_vecm, lags.pt = 12, type = "PT.asymptotic")
+normality.test(var_vecm)$jb.mul
+arch.test(var_vecm, lags.multi = 4)
+```
+
+## Respuestas a impulso
+
+Respuestas ortogonalizadas (Cholesky) con el orden remesas → ingreso → consumo: las remesas
+dependen sobre todo de la economía de EE. UU. En un VECM las respuestas no regresan a cero:
+los choques tienen efectos permanentes.
+
+Los choques son de una desviación estándar; las respuestas se expresan en porcentaje
+(logaritmos × 100). Bandas de confianza al 90% por *bootstrap* (500 repeticiones).
+
+```{r irf, eval = hay_vecm, fig.height = 7}
+orden <- c("Rem", "YD", "C")
+CA_irf <- ca.jo(rE$X[, orden], type = "trace", ecdet = ecdet_base, K = rE$K,
+                spec = "transitory", dumvar = rE$dum)
+irf_vecm <- irf(vec2var(CA_irf, r = 1), n.ahead = 20, ci = 0.90,
+                boot = TRUE, runs = 500, seed = 2026)
+
+etiq <- c(Rem = "Remesas", YD = "Ingreso disponible", C = "Consumo")
+irf_df <- bind_rows(lapply(orden, function(imp) {
+  bind_rows(lapply(c("irf", "Lower", "Upper"), function(k) {
+    m <- irf_vecm[[k]][[imp]]
+    data.frame(h = seq_len(nrow(m)) - 1, impulso = imp, serie = k,
+               as.data.frame(100 * m), check.names = FALSE)
+  }))
+})) %>%
+  pivot_longer(all_of(orden), names_to = "respuesta") %>%
+  pivot_wider(names_from = serie, values_from = value) %>%
+  mutate(impulso   = factor(paste("Choque:", etiq[impulso]), paste("Choque:", etiq[orden])),
+         respuesta = factor(paste("Respuesta:", etiq[respuesta]),
+                            paste("Respuesta:", etiq[orden])))
+
+g_irf <- ggplot(irf_df, aes(h, irf)) +
+  geom_ribbon(aes(ymin = Lower, ymax = Upper), fill = "steelblue", alpha = 0.25) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_line(colour = "steelblue4", linewidth = 0.8) +
+  facet_grid(respuesta ~ impulso, scales = "free_y") +
+  labs(x = "Trimestres", y = "Porcentaje") + theme_minimal()
+g_irf
+ggsave(file.path(dir_figuras, "irf_vecm.pdf"), g_irf, width = 10, height = 7.5)
+
+# Respuesta del consumo en horizontes seleccionados
+tabla_irf <- irf_df %>%
+  filter(respuesta == "Respuesta: Consumo", h %in% c(0, 1, 4, 8, 12, 20)) %>%
+  transmute(Choque = sub("Choque: ", "", impulso), h,
+            Respuesta = irf, `Inf. 90%` = Lower, `Sup. 90%` = Upper)
+kable(tabla_irf, digits = 2)
+
+# Tamaño de cada choque (una desviación estándar, en %): respuesta de impacto
+# de cada variable a su propio choque
+sapply(orden, function(v) 100 * irf_vecm$irf[[v]][1, v])
+```
+
+## Descomposición de la varianza del error de pronóstico
+
+¿Qué fracción de la incertidumbre de pronóstico del consumo se debe a cada choque?
+
+```{r fevd, eval = hay_vecm}
+fevd_c <- fevd(vec2var(CA_irf, r = 1), n.ahead = 20)$C
+tabla_fevd <- data.frame(h = c(1, 4, 8, 12, 20), 100 * fevd_c[c(1, 4, 8, 12, 20), orden],
+                         check.names = FALSE)
+names(tabla_fevd) <- c("Horizonte", etiq[orden])
+kable(tabla_fevd, digits = 1)
+```
+
+# Robustez: ¿el efecto de las remesas es un efecto del tipo de cambio?
+
+Las remesas se reciben en dólares; al convertirlas a pesos, una depreciación las aumenta y al
+mismo tiempo encarece las importaciones y reduce el consumo real. Para separar ambos efectos,
+se reestima la especificación E (i) con las remesas en dólares de 2018 (deflactadas con el
+CPI de EE. UU.) y (ii) agregando el tipo de cambio como cuarta variable.
+
+**Magnitud.** La elasticidad se traduce a pesos de consumo por peso de remesas evaluándola en
+la participación media de las remesas en el consumo: $dC/dRem = \beta_{Rem}\,(C/Rem)$. Si el
+resto del ingreso se consume en proporción $C/YD \approx 0.92$, ni aun ahorrando todas las
+remesas el efecto podría ser menor que $-0.92$.
+
+```{r robustez}
+cuota_rem <- mean(exp(LDatos$E[, "Rem"] - LDatos$E[, "C"]))   # Rem/C promedio, 2008–2026
+cat("Rem/C promedio (2008–2026):", round(100 * cuota_rem, 2), "%\n")
+
+robustez <- function(vars, etiqueta) {
+  X <- a_ts_log(vars); dum <- crear_dummies(X)
+  rem <- grep("^Rem", vars, value = TRUE)
+  do.call(rbind, lapply(c("none", "const", "trend"), function(ec) {
+    j <- ca.jo(X, type = "trace", ecdet = ec, K = 2, spec = "transitory", dumvar = dum)
+    k <- nrow(j@cval):1
+    rr <- which(j@teststat[k] < j@cval[k, 2]); rr <- if (length(rr)) rr[1] - 1 else ncol(X)
+    b  <- j@V[, 1] / j@V[1, 1]                 # normalizado en ln C
+    filas <- rownames(j@V)
+    H  <- sapply(filas[!startsWith(filas, paste0(rem, "."))], function(v) as.numeric(filas == v))
+    lr <- blrtest(j, H = H, r = 1)
+    data.frame(Sistema = etiqueta, ecdet = ec, T = nrow(X), r = rr,
+               `Elasticidad YD` = -b["YD.l1"],
+               `Elasticidad Rem` = -b[paste0(rem, ".l1")],
+               `p-valor β_Rem = 0` = lr@pval[1],
+               `dC/dRem implícito` = -b[paste0(rem, ".l1")] / cuota_rem, check.names = FALSE)
+  }))
+}
+tabla_robustez <- rbind(
+  robustez(c("C", "YD", "Rem"),         "Remesas en pesos"),
+  robustez(c("C", "YD", "Rem_usd"),     "Remesas en dólares"),
+  robustez(c("C", "YD", "Rem", "TC"),   "Remesas en pesos + tipo de cambio"))
+rownames(tabla_robustez) <- NULL
+kable(tabla_robustez, digits = 3)
+```
+
+Las elasticidades se leen como en $\ln C_t = \beta_{YD}\ln YD_t + \beta_{Rem}\ln Rem_t + \dots$
+Solo son comparables las filas con $r = 1$. La última columna es el cambio en el consumo, en
+pesos, por cada peso adicional de remesas con el ingreso disponible constante.
+
+# Exportar cuadros para Overleaf
+
+```{r exportar}
+a_latex <- function(df, archivo, digitos = 3) {
+  tex <- kable(df, format = "latex", booktabs = TRUE, digits = digitos,
+               row.names = FALSE, linesep = "")
+  # símbolos Unicode -> LaTeX (pdflatex no los acepta)
+  tex <- gsub("Δ", "$\\\\Delta$", tex)
+  tex <- gsub("τ", "$\\\\tau$", tex)
+  tex <- gsub("α", "$\\\\alpha$", tex)
+  tex <- gsub("β\\\\_([A-Za-z]+)", "$\\\\beta_{\\1}$", tex)   # kable escapa el "_"
+  tex <- gsub("−", "$-$", tex)
+  tex <- gsub("r <= ([0-9])", "$r \\\\leq \\1$", tex)
+  tex <- gsub("& r = ([0-9])", "& $r = \\1$", tex)
+  writeLines(tex, file.path(dir_tablas, archivo))
+}
+a_latex(descriptivos %>% as.data.frame() %>% tibble::rownames_to_column("Variable"),
+        "descriptivos.tex")
+a_latex(tabla_adf, "adf.tex")
+a_latex(tabla_kpss, "kpss.tex")
+for (n in names(res)) {
+  a_latex(res[[n]]$johansen, paste0("johansen_", n, ".tex"), 2)
+  a_latex(res[[n]]$gh, paste0("gregory_hansen_", n, ".tex"))
+}
+a_latex(resumen_coint, "resumen_cointegracion.tex", 2)
+a_latex(tabla_gh, "gregory_hansen.tex")
+a_latex(tabla_robustez, "robustez.tex")
+if (hay_vecm) {
+  a_latex(tabla_ra, "reinsel_ahn_E.tex", 2)
+  a_latex(tabla_beta, "restricciones_beta.tex")
+  a_latex(tabla_alpha, "exogeneidad_debil.tex")
+  a_latex(tabla_irf, "irf_consumo.tex", 2)
+  a_latex(tabla_fevd, "fevd_consumo.tex", 1)
+}
+```
+
+# Referencias
+
+* Davidson, J., Hendry, D., Srba, F. y Yeo, S. (1978). Econometric modelling of the
+  aggregate time-series relationship between consumers' expenditure and income in the
+  United Kingdom. *Economic Journal*, 88, 661–692.
+* Engle, R. y Granger, C. (1987). Co-integration and error correction: representation,
+  estimation, and testing. *Econometrica*, 55, 251–276.
+* Gregory, A. y Hansen, B. (1996). Residual-based tests for cointegration in models with
+  regime shifts. *Journal of Econometrics*, 70, 99–126.
+* Johansen, S. (1991). Estimation and hypothesis testing of cointegration vectors in
+  Gaussian vector autoregressive models. *Econometrica*, 59, 1551–1580.
+* MacKinnon, J. (1991). Critical values for cointegration tests. En Engle y Granger (eds.),
+  *Long-Run Economic Relationships*. Oxford University Press.
+* Paccagnini, A. (2026). *Macroeconometrics*. De Gruyter.
+* Reinsel, G. y Ahn, S. (1992). Vector autoregressive models with unit roots and reduced rank
+  structure: estimation, likelihood ratio test, and forecasting. *Journal of Time Series
+  Analysis*, 13(4), 353–375.

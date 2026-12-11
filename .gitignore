@@ -1,0 +1,22 @@
+# LaTeX: archivos auxiliares
+*.aux
+*.log
+*.fls
+*.fdb_latexmk
+*.out
+*.blg
+*.bbl
+*.synctex.gz
+*.toc
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+*_cache/
+*_files/
+
+# Archivos temporales del sistema y de Excel
+~$*
+desktop.ini
+.DS_Store
