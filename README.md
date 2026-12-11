@@ -11,7 +11,8 @@ Engle–Granger y Gregory–Hansen, un VECM con pruebas sobre β y α, respuesta
 descomposición de varianza y pruebas de robustez.
 
 - **Documento:** [`trabajo_final.pdf`](trabajo_final.pdf)
-- **Cálculos (R Markdown renderizado):** [`Proyecto_Cointegracion_Consumo_Ingreso.html`](Proyecto_Cointegracion_Consumo_Ingreso.html)
+- **Cálculos (R Markdown renderizado):** [ver en el navegador](https://br0san.github.io/consumo-remesas-mexico/Proyecto_Cointegracion_Consumo_Ingreso.html)
+  (archivo: [`Proyecto_Cointegracion_Consumo_Ingreso.html`](Proyecto_Cointegracion_Consumo_Ingreso.html))
 
 ## Resultados principales
 
